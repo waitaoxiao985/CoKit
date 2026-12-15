@@ -1,6 +1,7 @@
 export type VideoCodec = 'h265' | 'h264' | 'av1';
 export type EncodeMode = 'cpu' | 'gpu';
 export type QualityPreset = 'lossless' | 'balanced' | 'compact';
+export type SpeedPreset = 'fast' | 'balanced' | 'thorough';
 export type ResolutionCap = 'none' | '2160p' | '1080p' | '720p';
 export type FpsCap = 'none' | 60 | 30;
 
@@ -15,6 +16,8 @@ export interface CompressionSettings {
   targetVmaf: number;
   codec: VideoCodec;
   encodeMode: EncodeMode;
+  speedPreset: SpeedPreset;
+  skipVmafSearch: boolean;
   minSavingsPercent: number;
   resolutionCap: ResolutionCap;
   fpsCap: FpsCap;
@@ -28,6 +31,8 @@ export const DEFAULT_SETTINGS: CompressionSettings = {
   targetVmaf: 93,
   codec: 'h265',
   encodeMode: 'cpu',
+  speedPreset: 'fast',
+  skipVmafSearch: false,
   minSavingsPercent: 15,
   resolutionCap: 'none',
   fpsCap: 'none',

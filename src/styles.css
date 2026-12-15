@@ -201,6 +201,16 @@ body,
   grid-column: 1 / -1;
 }
 
+.adv-item--muted {
+  opacity: 0.55;
+}
+
+.adv-selects-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
 .adv-head {
   display: flex;
   justify-content: space-between;

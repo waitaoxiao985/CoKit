@@ -8,6 +8,8 @@ import type {
 import {
   buildFullEncodeArgs,
   buildOutputPath,
+  getDirectQualityValue,
+  getHwDecodeArgs,
   resolveEncoder,
 } from './commandBuilder';
 import { probeMedia, verifyOutputMedia } from './mediaProbe';
@@ -29,7 +31,7 @@ export interface CompressionOutcome {
   originalSizeBytes: number;
   outputSizeBytes: number | null;
   savingsPercent: number | null;
-  vmafScore: number;
+  vmafScore: number | null;
   chosenQualityValue: number;
   encoderUsed: string;
   durationSec: number;
@@ -116,7 +118,7 @@ export async function compressVideo(params: {
   if (!capabilities.ffmpegPath || !capabilities.ffprobePath) {
     throw new Error('未找到可用的 FFmpeg / FFprobe，请先安装或在设置中指定路径');
   }
-  if (!capabilities.hasLibvmaf) {
+  if (!settings.skipVmafSearch && !capabilities.hasLibvmaf) {
     throw new Error('当前 FFmpeg 未编译 libvmaf 滤镜，请使用包含 libvmaf 的完整版 FFmpeg');
   }
 
@@ -133,66 +135,83 @@ export async function compressVideo(params: {
   const media = await probeMedia(capabilities.ffprobePath, inputPath);
   const resolution = `${media.width}×${media.height}`;
 
-  onProgress?.({
-    status: 'searching',
-    stageLabel: '开始 VMAF 抽样寻优',
-    progress: 10,
-    durationSec: media.durationSec,
-    resolution,
-    encoderUsed: encoder.encoderName,
-  });
+  let chosenQualityValue: number;
+  let vmafScore: number | null = null;
+  let attempts: SearchAttempt[] = [];
 
-  // Stage 2: VMAF binary search
-  const search = await searchOptimalQuality({
-    ffmpegPath: capabilities.ffmpegPath,
-    media,
-    settings,
-    encoder,
-    signal,
-    onProgress: ({ percent, stageLabel, attempt }) => {
-      onProgress?.({
-        status: 'searching',
-        stageLabel,
-        progress: percent,
-        durationSec: media.durationSec,
-        resolution,
-        encoderUsed: encoder.encoderName,
-        attempt,
-      });
-    },
-  });
-
-  if (search.shouldSkip) {
-    return {
-      status: 'skipped',
-      outputPath: null,
-      originalSizeBytes: media.sizeBytes,
-      outputSizeBytes: null,
-      savingsPercent: search.predictedSavingsPercent,
-      vmafScore: search.bestVmaf,
-      chosenQualityValue: search.bestQualityValue,
-      encoderUsed: encoder.encoderName,
+  if (settings.skipVmafSearch) {
+    chosenQualityValue = getDirectQualityValue(encoder.encoderName, settings.preset);
+  } else {
+    onProgress?.({
+      status: 'searching',
+      stageLabel: '开始 VMAF 抽样寻优',
+      progress: 10,
       durationSec: media.durationSec,
       resolution,
-      attempts: search.attempts,
-      message: search.skipReason,
-    };
+      encoderUsed: encoder.encoderName,
+    });
+
+    // Stage 2: VMAF guided search
+    const search = await searchOptimalQuality({
+      ffmpegPath: capabilities.ffmpegPath,
+      media,
+      settings,
+      encoder,
+      signal,
+      onProgress: ({ percent, stageLabel, attempt }) => {
+        onProgress?.({
+          status: 'searching',
+          stageLabel,
+          progress: percent,
+          durationSec: media.durationSec,
+          resolution,
+          encoderUsed: encoder.encoderName,
+          attempt,
+        });
+      },
+    });
+
+    if (search.shouldSkip) {
+      return {
+        status: 'skipped',
+        outputPath: null,
+        originalSizeBytes: media.sizeBytes,
+        outputSizeBytes: null,
+        savingsPercent: search.predictedSavingsPercent,
+        vmafScore: search.bestVmaf,
+        chosenQualityValue: search.bestQualityValue,
+        encoderUsed: encoder.encoderName,
+        durationSec: media.durationSec,
+        resolution,
+        attempts: search.attempts,
+        message: search.skipReason,
+      };
+    }
+
+    chosenQualityValue = search.bestQualityValue;
+    vmafScore = search.bestVmaf;
+    attempts = search.attempts;
   }
 
-  // Stage 3: Full video encode
+  // Stage 3: Full video encode (try GPU hardware decode first when using GPU encoder, with automatic software decode fallback)
   const outputPath = buildOutputPath(inputPath);
-  const encodeArgs = buildFullEncodeArgs({
-    inputPath,
-    outputPath,
-    media,
-    settings,
-    encoderName: encoder.encoderName,
-    qualityValue: search.bestQualityValue,
-  });
+  const canTryHwDecode = encoder.isGpu && getHwDecodeArgs(encoder.encoderName).length > 0;
+  const modeTag = settings.skipVmafSearch ? '直压 ' : '';
+
+  const emitEncodeProgress = (pct: number) => {
+    onProgress?.({
+      status: 'encoding',
+      stageLabel: `${modeTag}全片压制中（${encoder.encoderName} ${encoder.qualityLabel} ${chosenQualityValue} · ${pct}%）`,
+      progress: pct,
+      durationSec: media.durationSec,
+      resolution,
+      encoderUsed: encoder.encoderName,
+    });
+  };
 
   onProgress?.({
     status: 'encoding',
-    stageLabel: `全片压制中（${encoder.encoderName} ${encoder.qualityLabel} ${search.bestQualityValue}）`,
+    stageLabel: `${modeTag}全片压制中（${encoder.encoderName} ${encoder.qualityLabel} ${chosenQualityValue}）`,
     progress: 0,
     durationSec: media.durationSec,
     resolution,
@@ -200,22 +219,60 @@ export async function compressVideo(params: {
   });
 
   try {
-    await runFfmpegWithProgress({
-      ffmpegPath: capabilities.ffmpegPath,
-      args: encodeArgs,
-      durationSec: media.durationSec,
-      signal,
-      onPercent: (pct) => {
-        onProgress?.({
-          status: 'encoding',
-          stageLabel: `全片压制中（${encoder.encoderName} ${encoder.qualityLabel} ${search.bestQualityValue} · ${pct}%）`,
-          progress: pct,
-          durationSec: media.durationSec,
-          resolution,
-          encoderUsed: encoder.encoderName,
-        });
-      },
+    const primaryArgs = buildFullEncodeArgs({
+      inputPath,
+      outputPath,
+      media,
+      settings,
+      encoderName: encoder.encoderName,
+      qualityValue: chosenQualityValue,
+      useHwDecode: canTryHwDecode,
     });
+
+    try {
+      await runFfmpegWithProgress({
+        ffmpegPath: capabilities.ffmpegPath,
+        args: primaryArgs,
+        durationSec: media.durationSec,
+        signal,
+        onPercent: emitEncodeProgress,
+      });
+    } catch (hwErr: unknown) {
+      const isCancelled =
+        signal?.aborted || (hwErr instanceof Error && hwErr.message === 'CANCELLED');
+      if (!canTryHwDecode || isCancelled) {
+        throw hwErr;
+      }
+
+      // Automatic fallback to software decode when GPU hwaccel fails (e.g. unsupported pixel format/filter)
+      await rm(outputPath, { force: true }).catch(() => {});
+      onProgress?.({
+        status: 'encoding',
+        stageLabel: `硬件解码不兼容，已切换软件解码重试（${encoder.encoderName} ${encoder.qualityLabel} ${chosenQualityValue}）`,
+        progress: 0,
+        durationSec: media.durationSec,
+        resolution,
+        encoderUsed: encoder.encoderName,
+      });
+
+      const fallbackArgs = buildFullEncodeArgs({
+        inputPath,
+        outputPath,
+        media,
+        settings,
+        encoderName: encoder.encoderName,
+        qualityValue: chosenQualityValue,
+        useHwDecode: false,
+      });
+
+      await runFfmpegWithProgress({
+        ffmpegPath: capabilities.ffmpegPath,
+        args: fallbackArgs,
+        durationSec: media.durationSec,
+        signal,
+        onPercent: emitEncodeProgress,
+      });
+    }
 
     // Stage 4: Verify output integrity
     onProgress?.({
@@ -238,12 +295,12 @@ export async function compressVideo(params: {
         originalSizeBytes: media.sizeBytes,
         outputSizeBytes: null,
         savingsPercent: 0,
-        vmafScore: search.bestVmaf,
-        chosenQualityValue: search.bestQualityValue,
+        vmafScore,
+        chosenQualityValue,
         encoderUsed: encoder.encoderName,
         durationSec: media.durationSec,
         resolution,
-        attempts: search.attempts,
+        attempts,
         message: '实际输出体积未小于原视频，已自动清理并跳过',
       };
     }
@@ -262,12 +319,12 @@ export async function compressVideo(params: {
       originalSizeBytes: media.sizeBytes,
       outputSizeBytes: outInfo.sizeBytes,
       savingsPercent,
-      vmafScore: search.bestVmaf,
-      chosenQualityValue: search.bestQualityValue,
+      vmafScore,
+      chosenQualityValue,
       encoderUsed: encoder.encoderName,
       durationSec: media.durationSec,
       resolution,
-      attempts: search.attempts,
+      attempts,
       message: null,
     };
   } catch (err) {

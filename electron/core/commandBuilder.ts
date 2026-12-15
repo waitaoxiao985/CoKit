@@ -4,7 +4,9 @@ import type {
   CompressionSettings,
   HardwareCapabilities,
   MediaInfo,
+  QualityPreset,
   ResolutionCap,
+  SpeedPreset,
 } from '../../shared/types';
 
 export interface ResolvedEncoder {
@@ -144,8 +146,78 @@ export function buildAudioPlan(media: MediaInfo, settings: CompressionSettings):
   };
 }
 
-export function buildEncoderArgs(encoderName: string, qualityValue: number): string[] {
+const SPEED_PRESET_TABLE: Record<
+  'x265' | 'x264' | 'svtav1' | 'nvenc' | 'qsv' | 'amf',
+  Record<SpeedPreset, string>
+> = {
+  x265: { fast: 'fast', balanced: 'medium', thorough: 'slow' },
+  x264: { fast: 'fast', balanced: 'medium', thorough: 'slow' },
+  svtav1: { fast: '8', balanced: '6', thorough: '4' },
+  nvenc: { fast: 'p4', balanced: 'p5', thorough: 'p6' },
+  qsv: { fast: 'fast', balanced: 'medium', thorough: 'slow' },
+  amf: { fast: 'speed', balanced: 'balanced', thorough: 'quality' },
+};
+
+const DIRECT_QUALITY_TABLE: Record<string, Record<QualityPreset, number>> = {
+  libx265: { lossless: 21, balanced: 25, compact: 29 },
+  libx264: { lossless: 19, balanced: 23, compact: 27 },
+  libsvtav1: { lossless: 26, balanced: 32, compact: 38 },
+  hevc_nvenc: { lossless: 23, balanced: 27, compact: 31 },
+  h264_nvenc: { lossless: 21, balanced: 25, compact: 29 },
+  av1_nvenc: { lossless: 25, balanced: 30, compact: 35 },
+  hevc_qsv: { lossless: 22, balanced: 26, compact: 30 },
+  h264_qsv: { lossless: 20, balanced: 24, compact: 28 },
+  av1_qsv: { lossless: 25, balanced: 30, compact: 35 },
+  hevc_amf: { lossless: 22, balanced: 26, compact: 30 },
+  h264_amf: { lossless: 20, balanced: 24, compact: 28 },
+  av1_amf: { lossless: 25, balanced: 30, compact: 35 },
+};
+
+export function resolveEncoderSpeedFlag(
+  encoderName: string,
+  speedPreset: SpeedPreset = 'fast',
+): string {
+  if (encoderName === 'libx265') return SPEED_PRESET_TABLE.x265[speedPreset];
+  if (encoderName === 'libx264') return SPEED_PRESET_TABLE.x264[speedPreset];
+  if (encoderName === 'libsvtav1') return SPEED_PRESET_TABLE.svtav1[speedPreset];
+  if (encoderName.endsWith('_nvenc')) return SPEED_PRESET_TABLE.nvenc[speedPreset];
+  if (encoderName.endsWith('_qsv')) return SPEED_PRESET_TABLE.qsv[speedPreset];
+  if (encoderName.endsWith('_amf')) return SPEED_PRESET_TABLE.amf[speedPreset];
+  throw new Error(`不支持的编码器: ${encoderName}`);
+}
+
+export function getHwDecodeArgs(encoderName: string): string[] {
+  if (encoderName.endsWith('_nvenc')) {
+    return ['-hwaccel', 'cuda'];
+  }
+  if (encoderName.endsWith('_qsv')) {
+    return ['-hwaccel', 'qsv'];
+  }
+  if (encoderName.endsWith('_amf')) {
+    return ['-hwaccel', 'd3d11va'];
+  }
+  return [];
+}
+
+export function getDirectQualityValue(
+  encoderName: string,
+  preset: QualityPreset,
+): number {
+  const table = DIRECT_QUALITY_TABLE[encoderName];
+  if (!table) {
+    throw new Error(`不支持的编码器: ${encoderName}`);
+  }
+  return table[preset];
+}
+
+export function buildEncoderArgs(
+  encoderName: string,
+  qualityValue: number,
+  speedPreset: SpeedPreset = 'fast',
+): string[] {
   const q = String(Math.round(qualityValue));
+  const presetFlag = resolveEncoderSpeedFlag(encoderName, speedPreset);
+
   switch (encoderName) {
     case 'libx265':
       return [
@@ -154,7 +226,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-crf',
         q,
         '-preset',
-        'medium',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
         '-tag:v',
@@ -163,7 +235,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         'log-level=error',
       ];
     case 'libx264':
-      return ['-c:v', 'libx264', '-crf', q, '-preset', 'medium', '-pix_fmt', 'yuv420p'];
+      return ['-c:v', 'libx264', '-crf', q, '-preset', presetFlag, '-pix_fmt', 'yuv420p'];
     case 'libsvtav1':
       return [
         '-c:v',
@@ -171,7 +243,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-crf',
         q,
         '-preset',
-        '6',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
         '-svtav1-params',
@@ -188,7 +260,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-b:v',
         '0',
         '-preset',
-        'p5',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
         '-tag:v',
@@ -205,7 +277,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-b:v',
         '0',
         '-preset',
-        'p5',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
       ];
@@ -220,7 +292,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-b:v',
         '0',
         '-preset',
-        'p5',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
       ];
@@ -231,16 +303,34 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-global_quality',
         q,
         '-preset',
-        'medium',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
         '-tag:v',
         'hvc1',
       ];
     case 'h264_qsv':
-      return ['-c:v', 'h264_qsv', '-global_quality', q, '-preset', 'medium', '-pix_fmt', 'yuv420p'];
+      return [
+        '-c:v',
+        'h264_qsv',
+        '-global_quality',
+        q,
+        '-preset',
+        presetFlag,
+        '-pix_fmt',
+        'yuv420p',
+      ];
     case 'av1_qsv':
-      return ['-c:v', 'av1_qsv', '-global_quality', q, '-preset', 'medium', '-pix_fmt', 'yuv420p'];
+      return [
+        '-c:v',
+        'av1_qsv',
+        '-global_quality',
+        q,
+        '-preset',
+        presetFlag,
+        '-pix_fmt',
+        'yuv420p',
+      ];
     case 'hevc_amf':
       return [
         '-c:v',
@@ -252,7 +342,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-qp_p',
         q,
         '-quality',
-        'quality',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
         '-tag:v',
@@ -269,7 +359,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-qp_p',
         q,
         '-quality',
-        'quality',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
       ];
@@ -284,7 +374,7 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
         '-qp_p',
         q,
         '-quality',
-        'quality',
+        presetFlag,
         '-pix_fmt',
         'yuv420p',
       ];
@@ -295,18 +385,18 @@ export function buildEncoderArgs(encoderName: string, qualityValue: number): str
 
 export function computeSampleWindows(durationSec: number): SampleWindow[] {
   if (durationSec <= 12) {
-    return [{ startSec: 0, durationSec: Math.max(1, Math.min(durationSec, 8)) }];
+    return [{ startSec: 0, durationSec: Math.max(1, Math.min(durationSec, 4)) }];
   }
   if (durationSec <= 40) {
     return [
-      { startSec: Math.floor(durationSec * 0.25), durationSec: 4 },
-      { startSec: Math.floor(durationSec * 0.65), durationSec: 4 },
+      { startSec: Math.round(durationSec * 0.25 * 10) / 10, durationSec: 2.5 },
+      { startSec: Math.round(durationSec * 0.65 * 10) / 10, durationSec: 2.5 },
     ];
   }
   return [
-    { startSec: Math.floor(durationSec * 0.2), durationSec: 4 },
-    { startSec: Math.floor(durationSec * 0.5), durationSec: 4 },
-    { startSec: Math.floor(durationSec * 0.8), durationSec: 4 },
+    { startSec: Math.floor(durationSec * 0.2), durationSec: 2 },
+    { startSec: Math.floor(durationSec * 0.5), durationSec: 2 },
+    { startSec: Math.floor(durationSec * 0.8), durationSec: 2 },
   ];
 }
 
@@ -317,11 +407,21 @@ export function buildFullEncodeArgs(params: {
   settings: CompressionSettings;
   encoderName: string;
   qualityValue: number;
+  useHwDecode?: boolean;
 }): string[] {
-  const { inputPath, outputPath, media, settings, encoderName, qualityValue } = params;
+  const {
+    inputPath,
+    outputPath,
+    media,
+    settings,
+    encoderName,
+    qualityValue,
+    useHwDecode = false,
+  } = params;
   const vf = buildVideoFilters(media, settings);
   const audioPlan = buildAudioPlan(media, settings);
-  const encArgs = buildEncoderArgs(encoderName, qualityValue);
+  const encArgs = buildEncoderArgs(encoderName, qualityValue, settings.speedPreset);
+  const hwDecodeArgs = useHwDecode ? getHwDecodeArgs(encoderName) : [];
 
   const args: string[] = [
     '-y',
@@ -331,6 +431,7 @@ export function buildFullEncodeArgs(params: {
     '-progress',
     'pipe:1',
     '-nostats',
+    ...hwDecodeArgs,
     '-i',
     inputPath,
     '-map',

@@ -19,13 +19,25 @@ function getSettingsPath(): string {
 }
 
 async function loadSettings(): Promise<CompressionSettings> {
-  try {
-    const raw = await readFile(getSettingsPath(), 'utf8');
-    const parsed = JSON.parse(raw) as Partial<CompressionSettings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
+  const settingsPath = getSettingsPath();
+  if (existsSync(settingsPath)) {
+    try {
+      const raw = await readFile(settingsPath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<CompressionSettings>;
+      return { ...DEFAULT_SETTINGS, ...parsed };
+    } catch {
+      // Fall through to first-run defaults if settings file cannot be parsed
+    }
   }
+  try {
+    const caps = await resolveCapabilities();
+    if (caps.gpuVendor !== 'none' && caps.encoders.gpu[DEFAULT_SETTINGS.codec]) {
+      return { ...DEFAULT_SETTINGS, encodeMode: 'gpu' };
+    }
+  } catch {
+    // Ignore probe errors and fall back to defaults
+  }
+  return { ...DEFAULT_SETTINGS };
 }
 
 async function saveSettings(settings: CompressionSettings): Promise<CompressionSettings> {

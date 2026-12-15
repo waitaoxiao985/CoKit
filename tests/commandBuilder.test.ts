@@ -5,7 +5,10 @@ import {
   buildFullEncodeArgs,
   buildVideoFilters,
   computeSampleWindows,
+  getDirectQualityValue,
+  getHwDecodeArgs,
   resolveEncoder,
+  resolveEncoderSpeedFlag,
 } from '../electron/core/commandBuilder';
 import { DEFAULT_SETTINGS, type HardwareCapabilities, type MediaInfo } from '../shared/types';
 
@@ -117,9 +120,94 @@ describe('commandBuilder', () => {
     expect(fullArgs).toContain('hvc1');
   });
 
-  it('computes adaptive sample windows by duration', () => {
-    expect(computeSampleWindows(8)).toHaveLength(1);
-    expect(computeSampleWindows(25)).toHaveLength(2);
-    expect(computeSampleWindows(180)).toHaveLength(3);
+  it('maps speedPreset correctly across CPU and GPU encoder families', () => {
+    expect(resolveEncoderSpeedFlag('libx265', 'fast')).toBe('fast');
+    expect(resolveEncoderSpeedFlag('libx265', 'balanced')).toBe('medium');
+    expect(resolveEncoderSpeedFlag('libx265', 'thorough')).toBe('slow');
+
+    expect(resolveEncoderSpeedFlag('libx264', 'fast')).toBe('fast');
+    expect(resolveEncoderSpeedFlag('libx264', 'balanced')).toBe('medium');
+    expect(resolveEncoderSpeedFlag('libx264', 'thorough')).toBe('slow');
+
+    expect(resolveEncoderSpeedFlag('libsvtav1', 'fast')).toBe('8');
+    expect(resolveEncoderSpeedFlag('libsvtav1', 'balanced')).toBe('6');
+    expect(resolveEncoderSpeedFlag('libsvtav1', 'thorough')).toBe('4');
+
+    expect(resolveEncoderSpeedFlag('hevc_nvenc', 'fast')).toBe('p4');
+    expect(resolveEncoderSpeedFlag('h264_nvenc', 'balanced')).toBe('p5');
+    expect(resolveEncoderSpeedFlag('av1_nvenc', 'thorough')).toBe('p6');
+
+    expect(resolveEncoderSpeedFlag('hevc_qsv', 'fast')).toBe('fast');
+    expect(resolveEncoderSpeedFlag('h264_qsv', 'balanced')).toBe('medium');
+    expect(resolveEncoderSpeedFlag('av1_qsv', 'thorough')).toBe('slow');
+
+    expect(resolveEncoderSpeedFlag('hevc_amf', 'fast')).toBe('speed');
+    expect(resolveEncoderSpeedFlag('h264_amf', 'balanced')).toBe('balanced');
+    expect(resolveEncoderSpeedFlag('av1_amf', 'thorough')).toBe('quality');
+
+    expect(buildEncoderArgs('libx265', 26, 'fast')).toContain('fast');
+    expect(buildEncoderArgs('hevc_nvenc', 28, 'fast')).toContain('p4');
+    expect(buildEncoderArgs('hevc_amf', 26, 'fast')).toContain('speed');
+  });
+
+  it('builds hardware decode args before -i only when enabled for GPU encoders', () => {
+    expect(getHwDecodeArgs('hevc_nvenc')).toEqual(['-hwaccel', 'cuda']);
+    expect(getHwDecodeArgs('h264_qsv')).toEqual(['-hwaccel', 'qsv']);
+    expect(getHwDecodeArgs('av1_amf')).toEqual(['-hwaccel', 'd3d11va']);
+    expect(getHwDecodeArgs('libx265')).toEqual([]);
+
+    const gpuHwArgs = buildFullEncodeArgs({
+      inputPath: 'C:/videos/demo.mov',
+      outputPath: 'C:/videos/demo_compressed.mp4',
+      media: sampleMedia,
+      settings: { ...DEFAULT_SETTINGS, encodeMode: 'gpu', speedPreset: 'fast' },
+      encoderName: 'hevc_nvenc',
+      qualityValue: 27,
+      useHwDecode: true,
+    });
+    const hwIdx = gpuHwArgs.indexOf('-hwaccel');
+    const inputIdx = gpuHwArgs.indexOf('-i');
+    expect(hwIdx).toBeGreaterThan(-1);
+    expect(gpuHwArgs[hwIdx + 1]).toBe('cuda');
+    expect(hwIdx).toBeLessThan(inputIdx);
+
+    const gpuSwArgs = buildFullEncodeArgs({
+      inputPath: 'C:/videos/demo.mov',
+      outputPath: 'C:/videos/demo_compressed.mp4',
+      media: sampleMedia,
+      settings: { ...DEFAULT_SETTINGS, encodeMode: 'gpu', speedPreset: 'fast' },
+      encoderName: 'hevc_nvenc',
+      qualityValue: 27,
+      useHwDecode: false,
+    });
+    expect(gpuSwArgs).not.toContain('-hwaccel');
+  });
+
+  it('provides monotonically ordered direct CRF/CQ values per preset', () => {
+    for (const enc of ['libx265', 'libx264', 'libsvtav1', 'hevc_nvenc', 'hevc_qsv', 'hevc_amf']) {
+      const lossless = getDirectQualityValue(enc, 'lossless');
+      const balanced = getDirectQualityValue(enc, 'balanced');
+      const compact = getDirectQualityValue(enc, 'compact');
+      expect(lossless).toBeLessThan(balanced);
+      expect(balanced).toBeLessThan(compact);
+    }
+  });
+
+  it('computes shortened adaptive sample windows (total <= 6s)', () => {
+    const shortWin = computeSampleWindows(8);
+    expect(shortWin).toEqual([{ startSec: 0, durationSec: 4 }]);
+
+    const tinyWin = computeSampleWindows(2.5);
+    expect(tinyWin).toEqual([{ startSec: 0, durationSec: 2.5 }]);
+
+    const midWin = computeSampleWindows(25);
+    expect(midWin).toHaveLength(2);
+    expect(midWin.every((w) => w.durationSec === 2.5)).toBe(true);
+    expect(midWin.reduce((acc, w) => acc + w.durationSec, 0)).toBe(5);
+
+    const longWin = computeSampleWindows(180);
+    expect(longWin).toHaveLength(3);
+    expect(longWin.every((w) => w.durationSec === 2)).toBe(true);
+    expect(longWin.reduce((acc, w) => acc + w.durationSec, 0)).toBe(6);
   });
 });

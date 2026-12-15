@@ -7,6 +7,7 @@ import {
   type HardwareCapabilities,
   type QualityPreset,
   type ResolutionCap,
+  type SpeedPreset,
   type VideoCodec,
 } from '../../shared/types';
 
@@ -50,7 +51,9 @@ export const PresetBar: React.FC<PresetBarProps> = ({
           <span className="control-label">画质锚定</span>
           <div className="segmented">
             {PRESETS.map((p) => {
-              const active = settings.preset === p.id && settings.targetVmaf === p.vmaf;
+              const active =
+                settings.preset === p.id &&
+                (settings.skipVmafSearch || settings.targetVmaf === p.vmaf);
               return (
                 <button
                   key={p.id}
@@ -75,7 +78,16 @@ export const PresetBar: React.FC<PresetBarProps> = ({
                 key={c.id}
                 type="button"
                 className={`seg-btn ${settings.codec === c.id ? 'seg-btn--active' : ''}`}
-                onClick={() => update({ codec: c.id })}
+                onClick={() => {
+                  const gpuSupported = Boolean(capabilities?.encoders.gpu[c.id]);
+                  update({
+                    codec: c.id,
+                    encodeMode:
+                      capabilities && settings.encodeMode === 'gpu' && !gpuSupported
+                        ? 'cpu'
+                        : settings.encodeMode,
+                  });
+                }}
                 title={c.hint}
               >
                 {c.label}
@@ -126,16 +138,19 @@ export const PresetBar: React.FC<PresetBarProps> = ({
 
       {expanded && (
         <div className="advanced-grid">
-          <label className="adv-item">
+          <label className={`adv-item ${settings.skipVmafSearch ? 'adv-item--muted' : ''}`}>
             <div className="adv-head">
               <span>VMAF 目标底线</span>
-              <strong>{settings.targetVmaf} 分</strong>
+              <strong>
+                {settings.skipVmafSearch ? '已跳过抽样' : `${settings.targetVmaf} 分`}
+              </strong>
             </div>
             <input
               type="range"
               min={85}
               max={98}
               step={1}
+              disabled={settings.skipVmafSearch}
               value={settings.targetVmaf}
               onChange={(e) => update({ targetVmaf: Number(e.target.value) })}
             />
@@ -156,36 +171,61 @@ export const PresetBar: React.FC<PresetBarProps> = ({
             />
           </label>
 
-          <label className="adv-item">
-            <div className="adv-head">
-              <span>分辨率封顶</span>
-            </div>
-            <select
-              value={settings.resolutionCap}
-              onChange={(e) => update({ resolutionCap: e.target.value as ResolutionCap })}
-            >
-              <option value="none">保持原分辨率</option>
-              <option value="2160p">最高 4K (2160p)</option>
-              <option value="1080p">最高 1080p</option>
-              <option value="720p">最高 720p</option>
-            </select>
-          </label>
+          <div className="adv-selects-row adv-item--full">
+            <label className="adv-item">
+              <div className="adv-head">
+                <span>编码速度</span>
+              </div>
+              <select
+                value={settings.speedPreset}
+                onChange={(e) => update({ speedPreset: e.target.value as SpeedPreset })}
+              >
+                <option value="fast">极速优先</option>
+                <option value="balanced">均衡</option>
+                <option value="thorough">极致体积</option>
+              </select>
+            </label>
 
-          <label className="adv-item">
-            <div className="adv-head">
-              <span>帧率封顶</span>
-            </div>
-            <select
-              value={String(settings.fpsCap)}
-              onChange={(e) => {
-                const v = e.target.value;
-                update({ fpsCap: v === 'none' ? 'none' : (Number(v) as FpsCap) });
-              }}
-            >
-              <option value="none">保持原帧率</option>
-              <option value="60">最高 60 fps</option>
-              <option value="30">最高 30 fps</option>
-            </select>
+            <label className="adv-item">
+              <div className="adv-head">
+                <span>分辨率封顶</span>
+              </div>
+              <select
+                value={settings.resolutionCap}
+                onChange={(e) => update({ resolutionCap: e.target.value as ResolutionCap })}
+              >
+                <option value="none">保持原分辨率</option>
+                <option value="2160p">最高 4K (2160p)</option>
+                <option value="1080p">最高 1080p</option>
+                <option value="720p">最高 720p</option>
+              </select>
+            </label>
+
+            <label className="adv-item">
+              <div className="adv-head">
+                <span>帧率封顶</span>
+              </div>
+              <select
+                value={String(settings.fpsCap)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  update({ fpsCap: v === 'none' ? 'none' : (Number(v) as FpsCap) });
+                }}
+              >
+                <option value="none">保持原帧率</option>
+                <option value="60">最高 60 fps</option>
+                <option value="30">最高 30 fps</option>
+              </select>
+            </label>
+          </div>
+
+          <label className="adv-check adv-item--full">
+            <input
+              type="checkbox"
+              checked={settings.skipVmafSearch}
+              onChange={(e) => update({ skipVmafSearch: e.target.checked })}
+            />
+            <span>跳过 VMAF 抽样（快速直压，适合批量同规格视频）</span>
           </label>
 
           <label className="adv-check">
