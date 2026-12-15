@@ -1,0 +1,34 @@
+{
+  "name": "cokit",
+  "version": "0.1.0",
+  "description": "CoKit — 基于 VMAF 感知画质锚定的轻量视频压缩桌面工具",
+  "main": "dist-electron/main.cjs",
+  "author": "waitaoxiao985",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build:renderer": "vite build",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build": "pnpm run build:renderer && pnpm run build:electron",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "pack": "pnpm run build && electron-builder --win --dir",
+    "dist": "pnpm run build && electron-builder --win"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}
