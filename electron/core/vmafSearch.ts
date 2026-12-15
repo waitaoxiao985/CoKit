@@ -213,7 +213,7 @@ export async function searchOptimalQuality(params: {
           '-i',
           clip.refPath,
           '-lavfi',
-          `[0:v]setpts=PTS-STARTPTS[dist];[1:v]setpts=PTS-STARTPTS[ref];[dist][ref]libvmaf=n_threads=${threads}:n_subsample=2`,
+          `[0:v]settb=AVTB,setpts=N/FRAME_RATE/TB[dist];[1:v]settb=AVTB,setpts=N/FRAME_RATE/TB[ref];[dist][ref]libvmaf=n_threads=${threads}:n_subsample=2`,
           '-f',
           'null',
           '-',

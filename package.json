@@ -1,6 +1,6 @@
 {
   "name": "cokit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "CoKit — 基于 VMAF 感知画质锚定的轻量视频压缩桌面工具",
   "main": "dist-electron/main.cjs",
   "author": "waitaoxiao985",

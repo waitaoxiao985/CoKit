@@ -1,10 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import type { FfmpegSource } from '../../shared/types';
-
-const execFileAsync = promisify(execFile);
 
 export interface ResolvedFfmpeg {
   ffmpegPath: string | null;
@@ -21,18 +17,75 @@ function siblingProbe(ffmpegPath: string): string | null {
   return existsSync(candidate) ? candidate : null;
 }
 
-async function findInPath(binary: string): Promise<string | null> {
-  const finder = isWin ? 'where.exe' : 'which';
-  try {
-    const { stdout } = await execFileAsync(finder, [binary], { timeout: 5000 });
-    const first = stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .find((line) => line.length > 0 && existsSync(line));
-    return first ?? null;
-  } catch {
-    return null;
+export function findBinaryInEnvPath(
+  binary: string,
+  envPath: string | undefined = process.env.PATH ?? process.env.Path,
+): string | null {
+  if (!envPath) return null;
+  const dirs = envPath
+    .split(path.delimiter)
+    .map((d) => d.trim().replace(/^"+|"+$/g, ''))
+    .filter(Boolean);
+
+  for (const dir of dirs) {
+    const full = path.join(dir, binary);
+    if (existsSync(full)) {
+      return full;
+    }
   }
+  return null;
+}
+
+function findWindowsCommonLocations(binary: string): string | null {
+  if (!isWin) return null;
+  const localAppData = process.env.LOCALAPPDATA;
+  const userProfile = process.env.USERPROFILE;
+  const candidates: string[] = [];
+
+  if (localAppData) {
+    // WinGet links directory (standard for winget packages)
+    candidates.push(path.join(localAppData, 'Microsoft', 'WinGet', 'Links', binary));
+
+    // WinGet Packages directory (e.g., Gyan.FFmpeg / BtbN.FFmpeg)
+    const packagesDir = path.join(localAppData, 'Microsoft', 'WinGet', 'Packages');
+    if (existsSync(packagesDir)) {
+      try {
+        for (const pkg of readdirSync(packagesDir)) {
+          if (!/ffmpeg/i.test(pkg)) continue;
+          const pkgRoot = path.join(packagesDir, pkg);
+          candidates.push(path.join(pkgRoot, 'bin', binary));
+          try {
+            for (const sub of readdirSync(pkgRoot)) {
+              candidates.push(path.join(pkgRoot, sub, 'bin', binary));
+            }
+          } catch {
+            // ignore unreadable subdirs
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (userProfile) {
+    candidates.push(path.join(userProfile, 'scoop', 'shims', binary));
+  }
+  candidates.push(
+    path.join('C:\\', 'ffmpeg', 'bin', binary),
+    path.join('C:\\', 'ProgramData', 'chocolatey', 'bin', binary),
+  );
+
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function findSystemBinary(binary: string): string | null {
+  return findBinaryInEnvPath(binary) ?? findWindowsCommonLocations(binary);
 }
 
 export async function locateFfmpeg(options?: {
@@ -55,14 +108,14 @@ export async function locateFfmpeg(options?: {
     });
   }
 
-  const custom = options?.customFfmpegPath?.trim();
+  const custom = options?.customFfmpegPath?.trim().replace(/^"+|"+$/g, '');
   if (custom) {
     candidates.push({ ffmpeg: custom, source: 'custom' });
   }
 
   for (const item of candidates) {
     if (existsSync(item.ffmpeg)) {
-      const probe = siblingProbe(item.ffmpeg) ?? (await findInPath(FFPROBE_BIN));
+      const probe = siblingProbe(item.ffmpeg) ?? findSystemBinary(FFPROBE_BIN);
       return {
         ffmpegPath: item.ffmpeg,
         ffprobePath: probe,
@@ -71,9 +124,9 @@ export async function locateFfmpeg(options?: {
     }
   }
 
-  const systemFfmpeg = await findInPath(FFMPEG_BIN);
+  const systemFfmpeg = findSystemBinary(FFMPEG_BIN);
   if (systemFfmpeg) {
-    const systemProbe = siblingProbe(systemFfmpeg) ?? (await findInPath(FFPROBE_BIN));
+    const systemProbe = siblingProbe(systemFfmpeg) ?? findSystemBinary(FFPROBE_BIN);
     return {
       ffmpegPath: systemFfmpeg,
       ffprobePath: systemProbe,
