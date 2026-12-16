@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "electron", "shared", "tests"]
+  "include": ["src", "electron", "shared", "tests", "capacitor.config.ts"]
 }
