@@ -50,13 +50,12 @@ jobs:
         with:
           gradle-version: '9.8.2'
 
+      # 不用默认 packages（含已下线的 tools 包，会直接失败），只装需要的
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
-        run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;37.0.0'
+          accept-android-sdk-licenses: true
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
