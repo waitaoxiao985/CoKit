@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CoKit launcher foreground (pure-text vector, no PNG assets).
+     Motif mirrors build/icon.png: dark slate ground (adaptive-icon background
+     color), emerald-cyan ring, inward compression chevrons, cyan core dot.
+     Artwork stays inside the adaptive-icon safe zone (center 66dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Ring -->
+    <path
+        android:pathData="M54,24 a30,30 0 1,0 0.001,0"
+        android:strokeWidth="4"
+        android:strokeColor="#2DD4BF"
+        android:fillColor="#00000000" />
+
+    <!-- Left inward chevron (>) -->
+    <path
+        android:pathData="M35,41 L45,54 L35,67"
+        android:strokeWidth="5"
+        android:strokeColor="#22C55E"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+    <!-- Right inward chevron (<) -->
+    <path
+        android:pathData="M73,41 L63,54 L73,67"
+        android:strokeWidth="5"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+    <!-- Center core dot -->
+    <path
+        android:pathData="M54,49.5 a4.5,4.5 0 1,0 0.001,0"
+        android:fillColor="#38BDF8" />
+</vector>
