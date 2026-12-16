@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { FolderOpen, Upload, Film } from 'lucide-react';
+import { getPlatform, type PlatformKind } from '../platform';
 
 interface DropZoneProps {
+  platformKind: PlatformKind;
   compact: boolean;
   disabled: boolean;
   onPathsAdded: (paths: string[]) => void;
@@ -10,6 +12,7 @@ interface DropZoneProps {
 }
 
 export const DropZone: React.FC<DropZoneProps> = ({
+  platformKind,
   compact,
   disabled,
   onPathsAdded,
@@ -36,7 +39,7 @@ export const DropZone: React.FC<DropZoneProps> = ({
     const files = Array.from(e.dataTransfer.files);
     const paths: string[] = [];
     for (const file of files) {
-      const filePath = window.cokit.getPathForFile(file);
+      const filePath = getPlatform().api.getPathForFile(file);
       if (filePath) paths.push(filePath);
     }
     if (paths.length > 0) {
@@ -56,10 +59,18 @@ export const DropZone: React.FC<DropZoneProps> = ({
           <Upload size={compact ? 18 : 26} />
         </div>
         <div className="dropzone__text">
-          <strong>{compact ? '继续拖入视频或文件夹加入队列' : '将视频文件或文件夹拖到这里'}</strong>
+          <strong>{platformKind === 'mobile'
+                ? compact
+                  ? '继续选择视频加入队列'
+                  : '选择要压缩的视频'
+                : compact
+                  ? '继续拖入视频或文件夹加入队列'
+                  : '将视频文件或文件夹拖到这里'}</strong>
           {!compact && (
             <span>
-              自动通过 VMAF 抽样测算最低体积参数，支持 MP4 / MOV / MKV / AVI / WEBM 等常见格式
+              {platformKind === 'mobile'
+                ? 'MediaCodec 硬件编码，压缩版保存到相册 Movies/CoKit'
+                : '自动通过 VMAF 抽样测算最低体积参数，支持 MP4 / MOV / MKV / AVI / WEBM 等常见格式'}
             </span>
           )}
         </div>
@@ -75,15 +86,17 @@ export const DropZone: React.FC<DropZoneProps> = ({
           <Film size={15} />
           选择视频
         </button>
-        <button
-          type="button"
-          className="btn btn--ghost"
-          disabled={disabled}
-          onClick={onPickFolder}
-        >
-          <FolderOpen size={15} />
-          选择文件夹
-        </button>
+        {platformKind !== 'mobile' && (
+          <button
+            type="button"
+            className="btn btn--ghost"
+            disabled={disabled}
+            onClick={onPickFolder}
+          >
+            <FolderOpen size={15} />
+            选择文件夹
+          </button>
+        )}
       </div>
     </div>
   );

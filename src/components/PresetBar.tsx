@@ -10,8 +10,10 @@ import {
   type SpeedPreset,
   type VideoCodec,
 } from '../../shared/types';
+import type { PlatformKind } from '../platform';
 
 interface PresetBarProps {
+  platformKind: PlatformKind;
   settings: CompressionSettings;
   capabilities: HardwareCapabilities | null;
   onChange: (next: CompressionSettings) => void;
@@ -31,6 +33,7 @@ const CODECS: Array<{ id: VideoCodec; label: string; hint: string }> = [
 ];
 
 export const PresetBar: React.FC<PresetBarProps> = ({
+  platformKind,
   settings,
   capabilities,
   onChange,
@@ -38,6 +41,7 @@ export const PresetBar: React.FC<PresetBarProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
 
+  const isMobile = platformKind === 'mobile';
   const hasGpuForCodec = Boolean(capabilities?.encoders.gpu[settings.codec]);
 
   const update = (patch: Partial<CompressionSettings>) => {
@@ -60,10 +64,10 @@ export const PresetBar: React.FC<PresetBarProps> = ({
                   type="button"
                   className={`seg-btn ${active ? 'seg-btn--active' : ''}`}
                   onClick={() => update({ preset: p.id, targetVmaf: PRESET_VMAF_MAP[p.id] })}
-                  title={p.desc}
+                  title={isMobile ? `${p.label}（BPP 码率策略）` : p.desc}
                 >
                   <span>{p.label}</span>
-                  <small>{p.vmaf}</small>
+                  {!isMobile && <small>{p.vmaf}</small>}
                 </button>
               );
             })}
@@ -73,7 +77,7 @@ export const PresetBar: React.FC<PresetBarProps> = ({
         <div className="control-group">
           <span className="control-label">编码格式</span>
           <div className="segmented">
-            {CODECS.map((c) => (
+            {CODECS.filter((c) => !isMobile || c.id !== 'av1').map((c) => (
               <button
                 key={c.id}
                 type="button"
@@ -96,6 +100,7 @@ export const PresetBar: React.FC<PresetBarProps> = ({
           </div>
         </div>
 
+        {!isMobile && (
         <div className="control-group">
           <span className="control-label">引擎</span>
           <div className="segmented">
@@ -125,6 +130,8 @@ export const PresetBar: React.FC<PresetBarProps> = ({
           </div>
         </div>
 
+        )}
+
         <button
           type="button"
           className="btn btn--subtle advanced-toggle"
@@ -138,6 +145,7 @@ export const PresetBar: React.FC<PresetBarProps> = ({
 
       {expanded && (
         <div className="advanced-grid">
+          {!isMobile && (
           <label className={`adv-item ${settings.skipVmafSearch ? 'adv-item--muted' : ''}`}>
             <div className="adv-head">
               <span>VMAF 目标底线</span>
@@ -156,6 +164,8 @@ export const PresetBar: React.FC<PresetBarProps> = ({
             />
           </label>
 
+          )}
+
           <label className="adv-item">
             <div className="adv-head">
               <span>防负优化跳过阈值</span>
@@ -172,6 +182,7 @@ export const PresetBar: React.FC<PresetBarProps> = ({
           </label>
 
           <div className="adv-selects-row adv-item--full">
+            {!isMobile && (
             <label className="adv-item">
               <div className="adv-head">
                 <span>编码速度</span>
@@ -185,6 +196,8 @@ export const PresetBar: React.FC<PresetBarProps> = ({
                 <option value="thorough">极致体积</option>
               </select>
             </label>
+
+            )}
 
             <label className="adv-item">
               <div className="adv-head">
@@ -219,6 +232,8 @@ export const PresetBar: React.FC<PresetBarProps> = ({
             </label>
           </div>
 
+          {!isMobile && (
+            <>
           <label className="adv-check adv-item--full">
             <input
               type="checkbox"
@@ -272,6 +287,8 @@ export const PresetBar: React.FC<PresetBarProps> = ({
               )}
             </div>
           </div>
+            </>
+          )}
         </div>
       )}
     </section>

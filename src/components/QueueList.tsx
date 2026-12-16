@@ -13,8 +13,10 @@ import {
 } from 'lucide-react';
 import type { CompressionJob } from '../../shared/types';
 import { formatBytes, formatDuration } from '../utils/format';
+import type { PlatformKind } from '../platform';
 
 interface QueueListProps {
+  platformKind: PlatformKind;
   jobs: CompressionJob[];
   onCancel: (jobId: string) => void;
   onRemove: (jobId: string) => void;
@@ -27,6 +29,7 @@ interface QueueListProps {
 const ACTIVE_STATUSES = new Set(['queued', 'probing', 'searching', 'encoding', 'verifying']);
 
 export const QueueList: React.FC<QueueListProps> = ({
+  platformKind,
   jobs,
   onCancel,
   onRemove,
@@ -35,6 +38,7 @@ export const QueueList: React.FC<QueueListProps> = ({
   onShowInFolder,
   onReplaceOriginal,
 }) => {
+  const isMobile = platformKind === 'mobile';
   const [confirmReplaceId, setConfirmReplaceId] = useState<string | null>(null);
   const [replacingId, setReplacingId] = useState<string | null>(null);
 
@@ -136,10 +140,10 @@ export const QueueList: React.FC<QueueListProps> = ({
                   <div className="stage-row">
                     <div className="stage-pills">
                       <span className={`stage-pill ${isSearching ? 'stage-pill--now' : job.status !== 'queued' ? 'stage-pill--done' : ''}`}>
-                        1. VMAF 抽样寻优
+                        {isMobile ? '1. 读取视频信息' : '1. VMAF 抽样寻优'}
                       </span>
                       <span className={`stage-pill ${isEncoding ? 'stage-pill--now' : ''}`}>
-                        2. 全片压制校验
+                        {isMobile ? '2. 硬编压制保存' : '2. 全片压制校验'}
                       </span>
                     </div>
                     <span className="stage-text">{job.stageLabel}</span>
@@ -190,6 +194,7 @@ export const QueueList: React.FC<QueueListProps> = ({
                       <Play size={13} />
                       播放
                     </button>
+                    {!isMobile && (
                     <button
                       type="button"
                       className="btn btn--mini"
@@ -198,7 +203,8 @@ export const QueueList: React.FC<QueueListProps> = ({
                       <FolderOpen size={13} />
                       目录
                     </button>
-                    {!job.replacedOriginal && confirmReplaceId !== job.id && (
+                    )}
+                    {!isMobile && !job.replacedOriginal && confirmReplaceId !== job.id && (
                       <button
                         type="button"
                         className="btn btn--mini btn--replace"
@@ -208,7 +214,7 @@ export const QueueList: React.FC<QueueListProps> = ({
                         替换原文件
                       </button>
                     )}
-                    {!job.replacedOriginal && confirmReplaceId === job.id && (
+                    {!isMobile && !job.replacedOriginal && confirmReplaceId === job.id && (
                       <span className="confirm-inline">
                         <button
                           type="button"

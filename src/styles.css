@@ -711,3 +711,128 @@ body,
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
   z-index: 99;
 }
+
+/* ---- 移动端响应式（桌面布局保持不变） ---- */
+@media (max-width: 720px) {
+  .app-shell {
+    padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right))
+      calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+    gap: 12px;
+  }
+  .app-header {
+    flex-wrap: wrap;
+  }
+  .env-pill {
+    max-width: 100%;
+  }
+  .env-pill span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .preset-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .segmented {
+    display: flex;
+    width: 100%;
+  }
+  .seg-btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+  }
+  .advanced-toggle {
+    margin-left: 0;
+    align-self: stretch;
+    min-height: 44px;
+  }
+  .advanced-grid {
+    grid-template-columns: 1fr;
+  }
+  .adv-selects-row {
+    grid-template-columns: 1fr;
+  }
+  .adv-item select,
+  .path-picker input {
+    min-height: 44px;
+    font-size: 16px; /* 避免 iOS/Android WebView 聚焦自动缩放 */
+  }
+  .adv-check {
+    min-height: 44px;
+  }
+  .btn {
+    min-height: 44px;
+  }
+  .btn--mini {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+  .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+  }
+  .dropzone {
+    padding: 24px 16px;
+  }
+  .dropzone--compact {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .dropzone--compact .dropzone__content {
+    flex-direction: column;
+  }
+  .dropzone__actions {
+    width: 100%;
+  }
+  .dropzone__actions .btn {
+    flex: 1;
+  }
+  .queue-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .job-result {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .result-actions .btn {
+    flex: 1;
+  }
+  .toast {
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 32px);
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .brand p {
+    display: none;
+  }
+  .stage-pills {
+    width: 100%;
+  }
+  .stage-pill {
+    flex: 1;
+    text-align: center;
+  }
+  .job-name {
+    white-space: normal;
+    word-break: break-all;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
