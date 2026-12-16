@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "pack": "pnpm run build && electron-builder --win --dir",
-    "dist": "pnpm run build && electron-builder --win",
+    "dist": "pnpm run build && electron-builder --win --publish never",
     "cap:sync": "cap sync android",
     "build:android:web": "pnpm run build:renderer && cap sync android",
     "android:open": "cap open android"
