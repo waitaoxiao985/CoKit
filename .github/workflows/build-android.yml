@@ -1,0 +1,97 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - feat/mobile-android
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+# Tag runs attach the APK to the GitHub Release, so write access is needed.
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  # Never cancel a tag (release) build; branch builds may supersede each other.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # pnpm 版本由 package.json 的 packageManager 字段锁定（pnpm@12.29.0）
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      # Capacitor 9 CLI 要求 Node.js 24+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Capacitor 9 / AGP 9.4 模板使用 JDK 21
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # 仓库不含 gradle-wrapper.jar（二进制），由官方 action 提供 Gradle，
+      # 版本与 android/gradle/wrapper/gradle-wrapper.properties 保持一致。
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.8.2'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and mobile unit tests
+        run: |
+          pnpm typecheck
+          pnpm exec vitest run tests/bitrate.test.ts
+
+      - name: Build web assets and sync Capacitor
+        run: |
+          pnpm run build:renderer
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: gradle assembleDebug --stacktrace
+
+      - name: Rename APK with version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/CoKit-${VERSION}-android.apk"
+          ls -lh dist-apk/
+
+      - name: Upload APK to GitHub Release (tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-apk/*.apk
+
+      - name: Upload APK artifact (branch / manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cokit-android-debug-apk
+          path: dist-apk/*.apk
+          if-no-files-found: error
