@@ -19,7 +19,8 @@ describe('ffmpegLocator', () => {
     }
   });
 
-  it('locates system FFmpeg on the current machine without GBK garbling', async () => {
+  // CI runner 上没有系统 FFmpeg，跳过；本机跑时照常验证
+  it.skipIf(process.env.CI)('locates system FFmpeg on the current machine without GBK garbling', async () => {
     const res = await locateFfmpeg();
     expect(res.ffmpegPath).toBeTruthy();
     expect(res.ffprobePath).toBeTruthy();
