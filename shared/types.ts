@@ -120,6 +120,27 @@ export interface CompressionJob {
   finishedAt: number | null;
 }
 
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'unsupported'
+  | 'error';
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  latestVersion: string | null;
+  progress: number | null;
+  releaseNotes: string | null;
+  downloadUrl: string | null;
+  canAutoInstall: boolean;
+  message: string | null;
+}
+
 export interface CoKitApi {
   getCapabilities: (customFfmpegPath?: string) => Promise<HardwareCapabilities>;
   getSettings: () => Promise<CompressionSettings>;
@@ -137,4 +158,10 @@ export interface CoKitApi {
   replaceOriginal: (jobId: string) => Promise<{ ok: boolean; error?: string; job?: CompressionJob }>;
   getPathForFile: (file: File) => string;
   onJobsUpdated: (callback: (jobs: CompressionJob[]) => void) => () => void;
+  getUpdateState: () => Promise<UpdateState>;
+  checkForUpdates: () => Promise<UpdateState>;
+  downloadUpdate: () => Promise<UpdateState>;
+  installUpdate: () => Promise<{ ok: boolean; error?: string }>;
+  openUpdateDownload: () => Promise<void>;
+  onUpdateStateChanged: (callback: (state: UpdateState) => void) => () => void;
 }

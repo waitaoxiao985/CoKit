@@ -5,7 +5,14 @@ import {
   type CompressionSettings,
   type CoKitApi,
   type HardwareCapabilities,
+  type UpdateState,
 } from '../../shared/types';
+import {
+  GITHUB_RELEASES_PAGE,
+  fetchLatestGitHubRelease,
+  isSafeGitHubUrl,
+  normalizeVersion,
+} from '../../shared/update';
 import { planBitrate } from './bitrate';
 import type { PlatformAdapter } from './types';
 
@@ -55,6 +62,8 @@ export interface CoKitCompressorPlugin {
   }): Promise<NativeCompressResult>;
   cancel(options: { jobId: string }): Promise<void>;
   openFile(options: { uri: string }): Promise<void>;
+  getAppInfo?(): Promise<{ versionName: string }>;
+  openExternalUrl?(options: { url: string }): Promise<void>;
   addListener(
     eventName: 'progress',
     listenerFunc: (event: { jobId: string; progress: number }) => void,
@@ -94,10 +103,134 @@ let jobSeq = 0;
 export function createMobileAdapter(): PlatformAdapter {
   let jobs: CompressionJob[] = [];
   const listeners = new Set<(jobs: CompressionJob[]) => void>();
+  const updateListeners = new Set<(state: UpdateState) => void>();
   const knownRefs = new Map<string, NativeVideoRef>();
   const cancelledIds = new Set<string>();
   let pumping = false;
   let progressHandle: PluginListenerHandle | null = null;
+  let checkInFlight: Promise<UpdateState> | null = null;
+  let currentCheckSilent = false;
+
+  const fallbackVersion =
+    typeof __APP_VERSION__ !== 'undefined' ? normalizeVersion(__APP_VERSION__) : '0.0.0';
+  let updateState: UpdateState = {
+    status: 'idle',
+    currentVersion: fallbackVersion,
+    latestVersion: null,
+    progress: null,
+    releaseNotes: null,
+    downloadUrl: null,
+    canAutoInstall: false,
+    message: null,
+  };
+
+  const emitUpdate = () => {
+    const snapshot = { ...updateState };
+    updateListeners.forEach((cb) => cb(snapshot));
+  };
+
+  const setUpdateState = (patch: Partial<UpdateState>): UpdateState => {
+    updateState = { ...updateState, ...patch };
+    emitUpdate();
+    return { ...updateState };
+  };
+
+  const syncNativeVersion = async () => {
+    try {
+      const info = await NativeCompressor.getAppInfo?.();
+      if (info?.versionName) {
+        setUpdateState({ currentVersion: normalizeVersion(info.versionName) });
+      }
+    } catch {
+      // 沿用编译期注入的版本号
+    }
+  };
+
+  const runUpdateCheck = async (silent: boolean): Promise<UpdateState> => {
+    if (checkInFlight) {
+      if (!silent && currentCheckSilent) {
+        currentCheckSilent = false;
+        setUpdateState({ status: 'checking', progress: null, message: null });
+      }
+      return checkInFlight;
+    }
+
+    currentCheckSilent = silent;
+    const promise = (async () => {
+      await syncNativeVersion();
+      if (!currentCheckSilent) {
+        setUpdateState({ status: 'checking', progress: null, message: null });
+      }
+
+      try {
+        const parsed = await fetchLatestGitHubRelease({
+          fetchFn: (url, init) => fetch(url, init),
+          currentVersion: updateState.currentVersion,
+          assetKind: 'android',
+        });
+
+        if (parsed.isUpdateAvailable) {
+          return setUpdateState({
+            status: 'available',
+            latestVersion: parsed.latestVersion,
+            progress: null,
+            releaseNotes: parsed.releaseNotes,
+            downloadUrl: parsed.downloadUrl,
+            canAutoInstall: false,
+            message: '请在浏览器下载新版 APK 并安装',
+          });
+        }
+
+        if (currentCheckSilent) {
+          return setUpdateState({ status: 'idle', message: null });
+        }
+        return setUpdateState({
+          status: 'up-to-date',
+          latestVersion: parsed.latestVersion,
+          progress: null,
+          releaseNotes: null,
+          downloadUrl: null,
+          canAutoInstall: false,
+          message: null,
+        });
+      } catch {
+        if (currentCheckSilent) {
+          return setUpdateState({ status: 'idle', message: null });
+        }
+        return setUpdateState({
+          status: 'error',
+          progress: null,
+          downloadUrl: GITHUB_RELEASES_PAGE,
+          message: '网络连接失败，请稍后重试或前往 GitHub 下载',
+        });
+      }
+    })().finally(() => {
+      if (checkInFlight === promise) {
+        checkInFlight = null;
+      }
+    });
+
+    checkInFlight = promise;
+    return promise;
+  };
+
+  const openExternal = async (url: string) => {
+    const target = isSafeGitHubUrl(url) ? url : GITHUB_RELEASES_PAGE;
+    try {
+      if (NativeCompressor.openExternalUrl) {
+        await NativeCompressor.openExternalUrl({ url: target });
+        return;
+      }
+    } catch {
+      // 回退到 WebView window.open
+    }
+    window.open(target, '_blank', 'noopener,noreferrer');
+  };
+
+  void syncNativeVersion();
+  setTimeout(() => {
+    void runUpdateCheck(true);
+  }, 3500);
 
   const emit = () => {
     const snapshot = jobs.map((j) => ({ ...j }));
@@ -353,6 +486,25 @@ export function createMobileAdapter(): PlatformAdapter {
       listeners.add(callback);
       return () => {
         listeners.delete(callback);
+      };
+    },
+    getUpdateState: async () => ({ ...updateState }),
+    checkForUpdates: async () => runUpdateCheck(false),
+    downloadUpdate: async () => {
+      await openExternal(updateState.downloadUrl ?? GITHUB_RELEASES_PAGE);
+      return { ...updateState };
+    },
+    installUpdate: async () => ({
+      ok: false,
+      error: '请在浏览器下载 APK 后点击安装',
+    }),
+    openUpdateDownload: async () => {
+      await openExternal(updateState.downloadUrl ?? GITHUB_RELEASES_PAGE);
+    },
+    onUpdateStateChanged: (callback) => {
+      updateListeners.add(callback);
+      return () => {
+        updateListeners.delete(callback);
       };
     },
   };

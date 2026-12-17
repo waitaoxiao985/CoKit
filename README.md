@@ -4,7 +4,7 @@
 
 ## 下载
 
-到 [Releases](https://github.com/waitaoxiao985/CoKit/releases) 页下载最新版（当前 v0.2.0）：
+到 [Releases](https://github.com/waitaoxiao985/CoKit/releases) 页下载最新版（当前 v0.2.1）：
 
 - **Windows**：`CoKit-<版本>-setup-x64.exe` 安装版，或 `CoKit-<版本>-portable-x64.exe` 便携版。桌面版需要本机 FFmpeg（见下「环境要求」）。
 - **安卓**：`CoKit-<版本>-android.apk`，下载后直接安装（debug 签名，仅供自用/测试，安装时需允许「未知来源」）。
@@ -18,6 +18,7 @@
 - **防负优化跳过**：如果原视频本来就已经压得很狠，抽样预估省不下设定比例（默认 15%），直接跳过不白跑。
 - **智能音频与规格封顶**：音频码率过高自动转成 AAC，原本就小的直接无损直通（`copy`）；可选把 4K / 120fps 等高规格按需压到 1080p / 60fps。
 - **保护原文件**：默认保留拍摄时间和元数据，在原目录生成 `原文件名_compressed.mp4`。压完经过 `ffprobe` 校验无误后，如果想省硬盘空间，可以点「替换原文件」把原片移进系统回收站再替换。
+- **自动更新**：启动时静默检查 GitHub Releases 新版本（也可点击标题旁版本号手动检查）。Windows 安装版支持应用内一键下载并重启静默安装；Windows 便携版与安卓版检测到新版本后可一键跳转下载。
 
 ## 环境要求（桌面版）
 

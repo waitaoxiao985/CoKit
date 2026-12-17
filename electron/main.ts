@@ -7,9 +7,11 @@ import {
   type CompressionJob,
   type CompressionSettings,
   type HardwareCapabilities,
+  type UpdateState,
 } from '../shared/types';
 import { probeHardwareCapabilities } from './core/hardwareProbe';
 import { QueueManager } from './core/queueManager';
+import { AppUpdateManager } from './core/updater';
 
 let mainWindow: BrowserWindow | null = null;
 let cachedCapabilities: { key: string; caps: HardwareCapabilities } | null = null;
@@ -68,6 +70,14 @@ const queue = new QueueManager({
   onUpdate: (jobs: CompressionJob[]) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('cokit:jobs-updated', jobs);
+    }
+  },
+});
+
+const updater = new AppUpdateManager({
+  onChange: (state: UpdateState) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('cokit:update-state', state);
     }
   },
 });
@@ -184,11 +194,18 @@ function registerIpcHandlers(): void {
   ipcMain.handle('cokit:replace-original', async (_event, jobId: string) =>
     queue.replaceOriginal(jobId),
   );
+
+  ipcMain.handle('cokit:get-update-state', async () => updater.getState());
+  ipcMain.handle('cokit:check-updates', async () => updater.checkForUpdates({ silent: false }));
+  ipcMain.handle('cokit:download-update', async () => updater.downloadUpdate());
+  ipcMain.handle('cokit:install-update', async () => updater.installUpdate());
+  ipcMain.handle('cokit:open-update-download', async () => updater.openDownloadPage());
 }
 
 app.whenReady().then(() => {
   registerIpcHandlers();
   createWindow();
+  updater.scheduleStartupCheck();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -198,6 +215,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  updater.dispose();
   queue.dispose();
 });
 

@@ -44,6 +44,7 @@ jobs:
           files: |
             release/*.exe
             release/*.blockmap
+            release/latest.yml
 
       - name: Upload installer artifact (manual runs)
         if: github.event_name == 'workflow_dispatch'

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { CoKitApi, CompressionJob, CompressionSettings } from '../shared/types';
+import type { CoKitApi, CompressionJob, CompressionSettings, UpdateState } from '../shared/types';
 
 const api: CoKitApi = {
   getCapabilities: (customFfmpegPath?: string) =>
@@ -27,6 +27,20 @@ const api: CoKitApi = {
     ipcRenderer.on('cokit:jobs-updated', listener);
     return () => {
       ipcRenderer.removeListener('cokit:jobs-updated', listener);
+    };
+  },
+  getUpdateState: () => ipcRenderer.invoke('cokit:get-update-state'),
+  checkForUpdates: () => ipcRenderer.invoke('cokit:check-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('cokit:download-update'),
+  installUpdate: () => ipcRenderer.invoke('cokit:install-update'),
+  openUpdateDownload: () => ipcRenderer.invoke('cokit:open-update-download'),
+  onUpdateStateChanged: (callback: (state: UpdateState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: UpdateState) => {
+      callback(state);
+    };
+    ipcRenderer.on('cokit:update-state', listener);
+    return () => {
+      ipcRenderer.removeListener('cokit:update-state', listener);
     };
   },
 };

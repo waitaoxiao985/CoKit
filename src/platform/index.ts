@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
-import { DEFAULT_SETTINGS, type CoKitApi } from '../../shared/types';
+import { DEFAULT_SETTINGS, type CoKitApi, type UpdateState } from '../../shared/types';
+import { normalizeVersion } from '../../shared/update';
 import { createDesktopAdapter } from './desktop';
 import { createMobileAdapter } from './mobile';
 import type { PlatformAdapter } from './types';
@@ -8,6 +9,17 @@ export type { PlatformAdapter, PlatformKind } from './types';
 
 /** 纯浏览器打开时的只读兜底，避免界面白屏；压缩功能需桌面版或安卓版。 */
 function createWebAdapter(): PlatformAdapter {
+  const webUpdateState: UpdateState = {
+    status: 'unsupported',
+    currentVersion:
+      typeof __APP_VERSION__ !== 'undefined' ? normalizeVersion(__APP_VERSION__) : '0.0.0',
+    latestVersion: null,
+    progress: null,
+    releaseNotes: null,
+    downloadUrl: null,
+    canAutoInstall: false,
+    message: null,
+  };
   const api: CoKitApi = {
     getCapabilities: async () => ({
       ffmpegPath: null,
@@ -36,6 +48,12 @@ function createWebAdapter(): PlatformAdapter {
     replaceOriginal: async () => ({ ok: false, error: '网页版不支持压缩' }),
     getPathForFile: () => '',
     onJobsUpdated: () => () => undefined,
+    getUpdateState: async () => ({ ...webUpdateState }),
+    checkForUpdates: async () => ({ ...webUpdateState }),
+    downloadUpdate: async () => ({ ...webUpdateState }),
+    installUpdate: async () => ({ ok: false, error: '网页版不支持更新' }),
+    openUpdateDownload: async () => undefined,
+    onUpdateStateChanged: () => () => undefined,
   };
   return {
     kind: 'web',

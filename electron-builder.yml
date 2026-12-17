@@ -9,6 +9,10 @@ files:
   - dist-electron/**/*
   - package.json
 asar: true
+publish:
+  provider: github
+  owner: waitaoxiao985
+  repo: CoKit
 win:
   icon: build/icon.ico
   target:
